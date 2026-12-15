@@ -1,8 +1,0 @@
-{
-  "name": "inizio-google-results",
-  "version": "1.0.0",
-  "description": "Extract organic Google results for a keyword, save as JSON, show in a sortable table",
-  "main": "src/server.js",
-  "scripts": { "start": "node src/server.js", "test": "node --test" },
-  "engines": { "node": ">=18" }
-}
