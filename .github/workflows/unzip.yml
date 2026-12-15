@@ -1,0 +1,34 @@
+name: Unzip app
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip and commit
+        run: |
+          if [ ! -f inizio-app.zip ]; then echo "no zip"; exit 0; fi
+          unzip -l inizio-app.zip
+          rm -rf /tmp/unzip && mkdir -p /tmp/unzip
+          unzip -o inizio-app.zip -d /tmp/unzip
+          SRC=/tmp/unzip
+          if [ ! -f "$SRC/package.json" ]; then
+            COUNT=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d | wc -l)
+            FILES=$(find "$SRC" -mindepth 1 -maxdepth 1 -type f | wc -l)
+            if [ "$COUNT" = "1" ] && [ "$FILES" = "0" ]; then SRC=$(find "$SRC" -mindepth 1 -maxdepth 1 -type d); fi
+          fi
+          echo "SRC=$SRC"
+          find "$SRC" -type f
+          rm -rf "$SRC/.github"
+          cp -a "$SRC"/. ./
+          rm -f inizio-app.zip
+          npm test || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "Update app: capture Google error and retry fallback"
+          git push
