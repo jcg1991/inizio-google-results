@@ -1,0 +1,24 @@
+name: Descomprimir ZIP (temporal)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/unzip.yml'
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descomprimir en la raiz y limpiar
+        run: |
+          unzip -o inizio-app.zip
+          rm -f inizio-app.zip
+          rm -f .github/workflows/unzip.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Actualizar app con entrada para Vercel (api/index.js y vercel.json)" || echo "Sin cambios"
+          git push
