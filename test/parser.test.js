@@ -74,3 +74,13 @@ test('parseFallbackResults extracts organic results and skips ads', () => {
   assert.equal(results.length, 1);
   assert.deepEqual(results[0], { position: 1, title: 'Brno - Wikipedia', url: 'https://en.wikipedia.org/wiki/Brno', description: 'Brno is a city in the Czech Republic.' });
 });
+
+const { buildBraveUrl, parseBraveResults } = require('../src/parser');
+
+test('parseBraveResults extracts title, url and description', () => {
+  const html = `<div data-pos="1" data-type="web"><div class="url-wrapper x">https:// cs.wikipedia.org › wiki › Brno</div><div class="title search-snippet-title">Brno – Wikipedie</div><div class="generic-snippet x">Brno je druhé největší město.</div></div>`;
+  const results = parseBraveResults(html);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].url, 'https://cs.wikipedia.org/wiki/Brno');
+  assert.match(buildBraveUrl('Brno', 'cs'), /search\.brave\.com\/search\?q=Brno.*country=cz/);
+});

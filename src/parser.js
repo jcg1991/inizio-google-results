@@ -106,8 +106,37 @@ function parseFallbackResults(html) {
   return results;
 }
 
+// Brave Search fallback (server-rendered results; used if both Google and
+// DuckDuckGo Lite are unreachable from the hosting IP).
+const BRAVE_LOCALES = { cs: ['cz', 'cs'], en: ['us', 'en'], de: ['de', 'de'], es: ['es', 'es'] };
+
+function buildBraveUrl(keyword, locale = 'cs') {
+  const [country, lang] = BRAVE_LOCALES[locale] || BRAVE_LOCALES.cs;
+  return `https://search.brave.com/search?q=${encodeURIComponent(String(keyword).trim())}&source=web&country=${country}&search_lang=${lang}`;
+}
+
+function parseBraveResults(html) {
+  const results = [];
+  const seen = new Set();
+  const blocks = html.split(/data-pos="\d+" data-type="web"/).slice(1);
+  for (const block of blocks) {
+    const titleMatch = block.match(/search-snippet-title[^>]*>([\s\S]*?)<\//);
+    const urlMatch = block.match(/url-wrapper[^>]*>([\s\S]*?)<\//);
+    const descMatch = block.match(/generic-snippet[^>]*>([\s\S]*?)<\/div>/);
+    if (!titleMatch || !urlMatch) continue;
+    const title = stripTags(titleMatch[1]);
+    const shown = stripTags(urlMatch[1]).replace(/\s*›\s*/g, '/').replace(/\s+/g, '');
+    const url = shown.startsWith('http') ? shown : `https://${shown}`;
+    if (!title || seen.has(url) || !isOrganicUrl(url)) continue;
+    seen.add(url);
+    results.push({ position: results.length + 1, title, url, description: descMatch ? stripTags(descMatch[1]) : '' });
+    if (results.length >= 10) break;
+  }
+  return results;
+}
+
 function toJson(keyword, locale, results) {
   return JSON.stringify({ keyword, locale, fetchedAt: new Date().toISOString(), results }, null, 2);
 }
 
-module.exports = { LOCALES, buildSearchUrl, buildFallbackUrl, cleanUrl, isOrganicUrl, parseOrganicResults, parseFallbackResults, sortResults, toJson, stripTags };
+module.exports = { LOCALES, buildSearchUrl, buildFallbackUrl, cleanUrl, isOrganicUrl, parseOrganicResults, parseFallbackResults, buildBraveUrl, parseBraveResults, sortResults, toJson, stripTags };
