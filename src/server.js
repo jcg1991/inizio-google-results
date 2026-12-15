@@ -32,11 +32,19 @@ async function fetchResults(keyword, locale) {
 }
 
 function saveResults(keyword, locale, results) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const safe = keyword.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60) || 'search';
-  const file = path.join(DATA_DIR, `${safe}-${locale}.json`);
-  fs.writeFileSync(file, toJson(keyword, locale, results));
-  return file;
+  // Persist as JSON in data/ locally; on serverless hosts (read-only fs)
+  // fall back to /tmp, and never fail the search because of storage.
+  const payload = toJson(keyword, locale, results);
+  const name = `${locale}-${keyword.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json`;
+  for (const dir of [path.join(__dirname, '..', 'data'), '/tmp/inizio-data']) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, payload);
+      return file;
+    } catch { /* try next location */ }
+  }
+  return null;
 }
 
 const server = http.createServer(async (req, res) => {
