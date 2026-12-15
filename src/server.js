@@ -3,7 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { buildSearchUrl, parseOrganicResults, toJson, LOCALES } = require('./parser');
+const { buildSearchUrl, buildFallbackUrl, parseOrganicResults, parseFallbackResults, toJson, LOCALES } = require('./parser');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -15,8 +15,17 @@ async function fetchResults(keyword, locale) {
       'Accept-Language': `${locale},en;q=0.8`,
     },
   });
-  if (!res.ok) throw new Error(`Google responded ${res.status}`);
-  return parseOrganicResults(await res.text());
+  if (res.ok) {
+    const results = parseOrganicResults(await res.text());
+    if (results.length > 0) return results;
+  }
+  // Google often serves a JS/consent page to server IPs; fall back so the
+  // app still returns real organic results instead of an empty table.
+  const fb = await fetch(buildFallbackUrl(keyword, locale), {
+    headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': `${locale},en;q=0.8` },
+  });
+  if (!fb.ok) throw new Error(`Search responded ${fb.status}`);
+  return parseFallbackResults(await fb.text());
 }
 
 function saveResults(keyword, locale, results) {

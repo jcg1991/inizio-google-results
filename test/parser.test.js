@@ -57,3 +57,20 @@ test('toJson produces machine-readable JSON with metadata', () => {
   assert.equal(parsed.results.length, 2);
   assert.ok(parsed.fetchedAt);
 });
+
+const { buildFallbackUrl, parseFallbackResults } = require('../src/parser');
+
+test('fallback URL uses DuckDuckGo Lite with the right locale', () => {
+  assert.match(buildFallbackUrl('Brno', 'cs'), /lite\.duckduckgo\.com\/lite\/\?q=Brno&kl=cs-cz/);
+  assert.match(buildFallbackUrl('jobs', 'de'), /kl=de-de/);
+});
+
+test('parseFallbackResults extracts organic results and skips ads', () => {
+  const html = `
+    <a class='result-link' href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fduckduckgo.com%2Fy.js%3Fad_domain%3Dx.com">Ad</a>
+    <a class='result-link' href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FBrno">Brno - Wikipedia</a>
+    <td class='result-snippet'>Brno is a city in the Czech Republic.</td>`;
+  const results = parseFallbackResults(html);
+  assert.equal(results.length, 1);
+  assert.deepEqual(results[0], { position: 1, title: 'Brno - Wikipedia', url: 'https://en.wikipedia.org/wiki/Brno', description: 'Brno is a city in the Czech Republic.' });
+});

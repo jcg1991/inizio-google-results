@@ -77,8 +77,37 @@ function sortResults(results, key = 'position', direction = 'asc') {
   });
 }
 
+// DuckDuckGo Lite fallback (used when Google serves a JS/consent page with
+// no parseable organic results, which happens from many server IPs).
+const DDG_LOCALES = { cs: 'cs-cz', en: 'en-us', de: 'de-de', es: 'es-es' };
+
+function buildFallbackUrl(keyword, locale = 'cs') {
+  const kl = DDG_LOCALES[locale] || DDG_LOCALES.cs;
+  return `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(String(keyword).trim())}&kl=${kl}`;
+}
+
+function parseFallbackResults(html) {
+  const results = [];
+  const seen = new Set();
+  const linkRe = /<a(?=[^>]*class=['"]result-link['"])(?=[^>]*href="([^"]+)")[^>]*>([\s\S]*?)<\/a>/g;
+  let m;
+  while ((m = linkRe.exec(html)) !== null) {
+    let url = decodeEntities(m[1]);
+    const uddg = url.match(/[?&]uddg=([^&]+)/);
+    if (uddg) url = decodeURIComponent(uddg[1]);
+    const title = stripTags(m[2]);
+    if (!title || !isOrganicUrl(url) || seen.has(url) || /duckduckgo\.com\/y\.js/.test(url)) continue;
+    seen.add(url);
+    const tail = html.slice(linkRe.lastIndex, linkRe.lastIndex + 3000);
+    const descMatch = tail.match(/class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/);
+    results.push({ position: results.length + 1, title, url, description: descMatch ? stripTags(descMatch[1]) : '' });
+    if (results.length >= 10) break;
+  }
+  return results;
+}
+
 function toJson(keyword, locale, results) {
   return JSON.stringify({ keyword, locale, fetchedAt: new Date().toISOString(), results }, null, 2);
 }
 
-module.exports = { LOCALES, buildSearchUrl, cleanUrl, isOrganicUrl, parseOrganicResults, sortResults, toJson, stripTags };
+module.exports = { LOCALES, buildSearchUrl, buildFallbackUrl, cleanUrl, isOrganicUrl, parseOrganicResults, parseFallbackResults, sortResults, toJson, stripTags };
