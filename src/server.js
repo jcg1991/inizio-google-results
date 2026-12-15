@@ -9,23 +9,30 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, '..', 'data');
 
 async function fetchResults(keyword, locale) {
-  const res = await fetch(buildSearchUrl(keyword, locale), {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-      'Accept-Language': `${locale},en;q=0.8`,
-    },
-  });
-  if (res.ok) {
-    const results = parseOrganicResults(await res.text());
-    if (results.length > 0) return results;
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+    'Accept-Language': `${locale},en;q=0.8`,
+  };
+  // 1) Google for the chosen locale.
+  try {
+    const res = await fetch(buildSearchUrl(keyword, locale), { headers, signal: AbortSignal.timeout(10000) });
+    if (res.ok) {
+      const results = parseOrganicResults(await res.text());
+      if (results.length > 0) return results;
+    }
+  } catch { /* Google unreachable/blocked from this IP: use fallback */ }
+  // 2) Fallback: Google often serves a JS/consent page to server IPs.
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fb = await fetch(buildFallbackUrl(keyword, locale), { headers, signal: AbortSignal.timeout(10000) });
+      if (!fb.ok) throw new Error(`Search responded ${fb.status}`);
+      const results = parseFallbackResults(await fb.text());
+      if (results.length > 0) return results;
+      lastError = new Error('No organic results found');
+    } catch (err) { lastError = err; }
   }
-  // Google often serves a JS/consent page to server IPs; fall back so the
-  // app still returns real organic results instead of an empty table.
-  const fb = await fetch(buildFallbackUrl(keyword, locale), {
-    headers: { 'User-Agent': 'Mozilla/5.0', 'Accept-Language': `${locale},en;q=0.8` },
-  });
-  if (!fb.ok) throw new Error(`Search responded ${fb.status}`);
-  return parseFallbackResults(await fb.text());
+  throw lastError;
 }
 
 function saveResults(keyword, locale, results) {
