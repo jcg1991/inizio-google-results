@@ -1,0 +1,24 @@
+name: Mover a la raiz (temporal)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/mover.yml'
+permissions:
+  contents: write
+jobs:
+  mover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Subir el contenido de inizio-app a la raiz y limpiar
+        run: |
+          cp -a inizio-app/. ./
+          rm -rf inizio-app
+          rm -f .github/workflows/mover.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "App en la raiz con entrada para Vercel (api/index.js y vercel.json)" || echo "Sin cambios"
+          git push
