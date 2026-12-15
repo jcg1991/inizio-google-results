@@ -21,13 +21,14 @@ async function fetchResults(keyword, locale) {
     [buildBraveUrl(keyword, locale), parseBraveResults],
   ];
   const attempts = providers.map(async ([url, parse]) => {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`${url} responded ${res.status}`);
     const results = parse(await res.text());
     if (results.length === 0) throw new Error(`No results from ${url}`);
     return results;
   });
-  return Promise.any(attempts);
+  try { return await Promise.any(attempts); }
+  catch (err) { throw new Error((err.errors || [err]).map(e => e.message).join(' | ')); }
 }
 
 function saveResults(keyword, locale, results) {
@@ -40,7 +41,20 @@ function saveResults(keyword, locale, results) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
-  if (url.pathname === '/api/search') {
+  if (url.pathname === '/api/diag') {
+      const targets = ['https://example.com/', buildSearchUrl('Brno', 'cs'), buildFallbackUrl('Brno', 'cs'), buildBraveUrl('Brno', 'cs')];
+      const out = [];
+      for (const t of targets) {
+        const started = Date.now();
+        try {
+          const r = await fetch(t, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(12000) });
+          out.push({ url: t, status: r.status, bytes: (await r.text()).length, ms: Date.now() - started });
+        } catch (e) { out.push({ url: t, error: e.message, cause: e.cause && e.cause.code, ms: Date.now() - started }); }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(out, null, 2));
+    }
+    if (url.pathname === '/api/search') {
     const keyword = (url.searchParams.get('keyword') || '').trim();
     const locale = LOCALES[url.searchParams.get('locale')] ? url.searchParams.get('locale') : 'cs';
     if (!keyword) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"keyword is required"}'); }
