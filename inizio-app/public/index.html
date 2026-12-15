@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google organic results extractor</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem; }
+  form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  input, select, button { font-size: 1rem; padding: .5rem .75rem; }
+  input { flex: 1; min-width: 220px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: .5rem; text-align: left; vertical-align: top; }
+  th { cursor: pointer; background: #f4f4f4; user-select: none; }
+  .url { word-break: break-all; font-size: .9em; }
+  #status { color: #555; }
+</style>
+</head>
+<body>
+<h1>Google organic results extractor</h1>
+<p>Enter a keyword, pick a language, and get the organic results from the first Google page.
+Results are also saved on the server as JSON. Click a column header to sort.</p>
+<form id="search-form">
+  <input id="keyword" placeholder="Keyword, e.g. práce Brno" required>
+  <select id="locale">
+    <option value="cs">Čeština (google.cz)</option>
+    <option value="en">English (google.com)</option>
+    <option value="de">Deutsch (google.de)</option>
+    <option value="es">Español (google.es)</option>
+  </select>
+  <button type="submit">Search</button>
+  <button type="button" id="download" disabled>Download JSON</button>
+</form>
+<p id="status"></p>
+<table id="results" hidden>
+  <thead><tr>
+    <th data-key="position">Position</th>
+    <th data-key="title">Title</th>
+    <th data-key="url">URL</th>
+    <th data-key="description">Description</th>
+  </tr></thead>
+  <tbody></tbody>
+</table>
+<script>
+let current = [], lastPayload = null, sortKey = 'position', sortDir = 'asc';
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function render() {
+  const f = sortDir === 'desc' ? -1 : 1;
+  const rows = [...current].sort((a,b)=>(typeof a[sortKey]==='number'?a[sortKey]-b[sortKey]:String(a[sortKey]).localeCompare(String(b[sortKey])))*f);
+  document.querySelector('#results tbody').innerHTML = rows.map(r =>
+    '<tr><td>'+r.position+'</td><td>'+esc(r.title)+'</td><td class="url"><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(r.url)+'</a></td><td>'+esc(r.description)+'</td></tr>').join('');
+  document.getElementById('results').hidden = rows.length === 0;
+}
+document.querySelectorAll('th').forEach(th => th.addEventListener('click', () => {
+  if (sortKey === th.dataset.key) sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+  else { sortKey = th.dataset.key; sortDir = 'asc'; }
+  render();
+}));
+document.getElementById('search-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const keyword = document.getElementById('keyword').value.trim();
+  const locale = document.getElementById('locale').value;
+  const status = document.getElementById('status');
+  status.textContent = 'Searching...';
+  try {
+    const res = await fetch('/api/search?keyword=' + encodeURIComponent(keyword) + '&locale=' + locale);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    lastPayload = data; current = data.results;
+    document.getElementById('download').disabled = false;
+    status.textContent = current.length + ' organic results for "' + keyword + '" (' + locale + ').';
+    render();
+  } catch (err) { status.textContent = 'Error: ' + err.message; }
+});
+document.getElementById('download').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(lastPayload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'results.json'; a.click();
+});
+</script>
+</body>
+</html>
